@@ -52,6 +52,11 @@ public final class AreaMiner {
     private static BlockPos pathBlocker;
     private static int blockerTicks;
     private static boolean keysOwned;
+    private static boolean velocityMode; // fallback: move the player directly if the keys have no effect
+    private static double lastX = Double.NaN, lastZ;
+    private static int noMoveTicks;
+    private static int debugTimer;
+    private static boolean debug;
 
     private AreaMiner() {}
 
@@ -75,6 +80,15 @@ public final class AreaMiner {
         autoWalk = on;
         if (!on) clearPath(MinecraftClient.getInstance());
         msg("Auto-walk " + (on ? "enabled." : "disabled - only blocks within reach will be mined."));
+    }
+
+    public static void setDebug(boolean on) {
+        debug = on;
+        msg("Debug messages " + (on ? "on." : "off."));
+    }
+
+    private static void dbg(String s) {
+        if (debug) msg("[debug] " + s);
     }
 
     public static void clear() {
@@ -128,6 +142,12 @@ public final class AreaMiner {
         }
         skipped.clear();
         unreachable.clear();
+        Scan initial = scanRemaining(mc.world, mc.player.getEyePos());
+        if (initial.remaining() == 0) {
+            msg("Nothing to mine in that area - it only contains air, water or unbreakable blocks. Check your two corners.");
+            return;
+        }
+        velocityMode = false;
         target = null;
         targetTicks = 0;
         idleTicks = 0;
@@ -137,7 +157,8 @@ public final class AreaMiner {
         lastHealth = mc.player.getHealth();
         startWorld = mc.world;
         active = true;
-        msg("Mining started" + (autoWalk ? " - I'll walk to the blocks myself." : " (auto-walk off).")
+        msg("Mining started: " + initial.remaining() + " blocks to mine"
+                + (autoWalk ? ", I'll walk to them myself." : " (auto-walk off).")
                 + " /areaminer stop to cancel.");
     }
 
@@ -258,6 +279,8 @@ public final class AreaMiner {
             if (!autoWalk && ++idleTicks % 20 != 1) return; // passive mode: check about once a second
 
             Scan scan = scanRemaining(world, player.getEyePos());
+            dbg("scan: remaining=" + scan.remaining() + ", next goal="
+                    + (scan.goal() == null ? "none" : fmt(scan.goal())));
             if (scan.remaining() == 0) {
                 String extra = skipped.isEmpty() ? "" : " (" + skipped.size() + " blocks skipped)";
                 stop("Done! Mined " + minedCount + " blocks" + extra + ".");
@@ -273,6 +296,7 @@ public final class AreaMiner {
                 return;
             }
             List<BlockPos> p = Pathfinder.find(world, player.getBlockPos(), scan.goal(), reach);
+            dbg(p == null ? "pathfinder: no path found" : "pathfinder: path with " + p.size() + " steps");
             if (p == null || p.isEmpty()) {
                 unreachable.add(scan.goal());
                 if (++pathFailures >= MAX_PATH_FAILURES) {
@@ -346,7 +370,36 @@ public final class AreaMiner {
         player.setYaw(player.getYaw() + Math.max(-45f, Math.min(45f, diff)));
         boolean forward = Math.abs(diff) < 60f;
         boolean jump = next.getY() > feet.getY() && player.isOnGround();
-        setKeys(mc, forward, jump);
+
+        if (velocityMode) {
+            releaseKeys(mc);
+            double dist = Math.sqrt(dx * dx + dz * dz);
+            if (forward && dist > 1.0e-4) {
+                double speed = Math.min(0.2, dist); // about normal walking speed
+                player.setVelocity(dx / dist * speed, jump ? 0.42 : player.getVelocity().y, dz / dist * speed);
+            }
+        } else {
+            setKeys(mc, forward, jump);
+            // If the movement keys don't actually move the player, fall back to direct movement.
+            if (forward && !Double.isNaN(lastX) && !player.horizontalCollision) {
+                double moved = Math.hypot(player.getX() - lastX, player.getZ() - lastZ);
+                noMoveTicks = moved < 0.01 ? noMoveTicks + 1 : 0;
+                if (noMoveTicks > 15) {
+                    velocityMode = true;
+                    dbg("movement keys had no effect - switching to direct movement");
+                }
+            } else {
+                noMoveTicks = 0;
+            }
+        }
+        lastX = player.getX();
+        lastZ = player.getZ();
+
+        player.sendMessage(Text.literal("[AreaMiner] Walking: step " + (pathIdx + 1) + "/" + path.size()), true);
+        if (debug && ++debugTimer % 20 == 0) {
+            dbg("pos=" + fmt(feet) + " next=" + fmt(next) + " mode=" + (velocityMode ? "direct" : "keys")
+                    + " forward=" + forward + " stuck=" + stuckTicks);
+        }
 
         if (++stuckTicks > STUCK_TICKS) {
             if (pathGoal != null) unreachable.add(pathGoal);
@@ -382,6 +435,8 @@ public final class AreaMiner {
         pathIdx = 0;
         stuckTicks = 0;
         blockerTicks = 0;
+        lastX = Double.NaN;
+        noMoveTicks = 0;
         releaseKeys(mc);
         if (wasBreaking && mc.interactionManager != null) mc.interactionManager.cancelBlockBreaking();
     }
