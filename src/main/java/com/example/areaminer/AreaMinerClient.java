@@ -82,6 +82,9 @@ public class AreaMinerClient implements ClientModInitializer {
                 .then(literal("walk")
                         .then(literal("on").executes(c -> { AreaMiner.setAutoWalk(true); return 1; }))
                         .then(literal("off").executes(c -> { AreaMiner.setAutoWalk(false); return 1; })))
+                .then(literal("debug")
+                        .then(literal("on").executes(c -> { AreaMiner.setDebug(true); return 1; }))
+                        .then(literal("off").executes(c -> { AreaMiner.setDebug(false); return 1; })))
                 .then(literal("wand")
                         .then(literal("on").executes(c -> { wandEnabled = true; AreaMiner.msg("Wooden axe wand enabled."); return 1; }))
                         .then(literal("off").executes(c -> { wandEnabled = false; AreaMiner.msg("Wooden axe wand disabled."); return 1; }))));
