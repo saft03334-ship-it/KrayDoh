@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "com.example.areaminer.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": ["MinecraftClientMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

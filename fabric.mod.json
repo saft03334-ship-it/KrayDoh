@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "areaminer",
+  "version": "${version}",
+  "name": "Area Miner",
+  "description": "Select a cuboid area and let the mod mine it for you.",
+  "authors": ["You"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.example.areaminer.AreaMinerClient"]
+  },
+  "mixins": [
+    { "config": "areaminer.mixins.json", "environment": "client" }
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
